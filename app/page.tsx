@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-
+import JobSearch from "@/components/JobSearch";
 const categories = [
   { name: "Government Jobs", icon: "🏛️" },
   { name: "Private Jobs", icon: "🏢" },
@@ -148,7 +148,8 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* LATEST JOBS */}
+    {/* JOB SEARCH + LATEST JOBS */}
+<JobSearch jobs={(latestJobs || []) as any[]} />
       <section
         id="latest-jobs"
         className="max-w-7xl mx-auto px-4 pb-12"
