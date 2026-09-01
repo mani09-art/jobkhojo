@@ -1,18 +1,81 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import JobSearch from "@/components/JobSearch";
+
+type Job = {
+  id: string;
+  title: string | null;
+  organization: string | null;
+  qualification: string | null;
+  location: string | null;
+  category: string | null;
+  state: string | null;
+  salary: string | null;
+  last_date: string | null;
+  status: string | null;
+  created_at: string | null;
+};
+
 const categories = [
-  { name: "Government Jobs", icon: "🏛️" },
-  { name: "Private Jobs", icon: "🏢" },
-  { name: "10th Pass Jobs", icon: "🎓" },
-  { name: "12th Pass Jobs", icon: "🎓" },
-  { name: "Graduate Jobs", icon: "🎓" },
-  { name: "Diploma Jobs", icon: "📜" },
-  { name: "Railway Jobs", icon: "🚆" },
-  { name: "Banking Jobs", icon: "🏦" },
-  { name: "Police / Defence", icon: "👮" },
-  { name: "Teaching Jobs", icon: "👨‍🏫" },
-  { name: "Work From Home", icon: "💻" },
-  { name: "State Wise Jobs", icon: "📍" },
+  {
+    icon: "🏛️",
+    title: "Government Jobs",
+    query: "Government",
+    color: "bg-blue-50",
+  },
+  {
+    icon: "🚆",
+    title: "Railway Jobs",
+    query: "Railway",
+    color: "bg-orange-50",
+  },
+  {
+    icon: "🏦",
+    title: "Banking Jobs",
+    query: "Banking",
+    color: "bg-green-50",
+  },
+  {
+    icon: "👮",
+    title: "Police Jobs",
+    query: "Police",
+    color: "bg-purple-50",
+  },
+  {
+    icon: "🪖",
+    title: "Defence Jobs",
+    query: "Defence",
+    color: "bg-red-50",
+  },
+  {
+    icon: "💻",
+    title: "IT Jobs",
+    query: "IT",
+    color: "bg-cyan-50",
+  },
+  {
+    icon: "👨‍🏫",
+    title: "Teaching Jobs",
+    query: "Teaching",
+    color: "bg-yellow-50",
+  },
+  {
+    icon: "🏭",
+    title: "Private Jobs",
+    query: "Private",
+    color: "bg-pink-50",
+  },
+];
+
+const qualifications = [
+  "10th Pass",
+  "12th Pass",
+  "ITI",
+  "Diploma",
+  "Graduate",
+  "Post Graduate",
 ];
 
 const states = [
@@ -21,385 +84,680 @@ const states = [
   "Rajasthan",
   "Maharashtra",
   "Gujarat",
-  "Bihar",
   "Delhi",
-  "Chhattisgarh",
-  "Jharkhand",
-  "Karnataka",
-  "Tamil Nadu",
-  "Telangana",
-  "Kerala",
-  "Odisha",
-  "Punjab",
+  "Bihar",
   "Haryana",
+  "Punjab",
+  "Chhattisgarh",
+  "Odisha",
+  "All India",
 ];
 
-export default async function Home() {
-  const { data: latestJobs, error } = await supabase
-    .from("jobs")
-    .select("*")
-    .eq("status", "published")
-    .order("created_at", { ascending: false })
-    .limit(6);
+function formatDate(date: string | null) {
+  if (!date) return "Check notification";
+
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Check notification";
+  }
+
+  return parsedDate.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+export default function Home() {
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [search, setSearch] = useState("");
+  const [location, setLocation] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadJobs() {
+      setLoading(true);
+
+      const { data, error } = await supabase
+        .from("jobs")
+        .select(
+          "id,title,organization,qualification,location,category,state,salary,last_date,status,created_at"
+        )
+        .eq("status", "published")
+        .order("created_at", { ascending: false })
+        .limit(12);
+
+      if (error) {
+        console.error("Supabase jobs error:", error);
+        setJobs([]);
+      } else {
+        setJobs((data as Job[]) || []);
+      }
+
+      setLoading(false);
+    }
+
+    loadJobs();
+  }, []);
+
+  const filteredJobs = useMemo(() => {
+    const searchText = search.trim().toLowerCase();
+    const locationText = location.trim().toLowerCase();
+
+    return jobs.filter((job) => {
+      const jobText = [
+        job.title,
+        job.organization,
+        job.category,
+        job.qualification,
+        job.state,
+        job.location,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      const jobLocation = [
+        job.location,
+        job.state,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      const searchMatch =
+        !searchText || jobText.includes(searchText);
+
+      const locationMatch =
+        !locationText || jobLocation.includes(locationText);
+
+      return searchMatch && locationMatch;
+    });
+  }, [jobs, search, location]);
+
+  function handleSearch() {
+    const jobsSection = document.getElementById("latest-jobs");
+
+    if (jobsSection) {
+      jobsSection.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }
+  }
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
       {/* HEADER */}
-      <header className="bg-white border-b">
-        <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
-          <div>
-            <a href="/" className="block">
-              <h1 className="text-2xl font-bold text-blue-700">
+      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
+          <Link href="/" className="flex items-center gap-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-xl font-black text-white shadow">
+              J
+            </div>
+
+            <div>
+              <h1 className="text-xl font-extrabold text-blue-700">
                 JobKhojo
               </h1>
 
-              <p className="text-xs text-slate-500">
-                Latest Government & Private Jobs
+              <p className="text-[10px] font-medium text-slate-500">
+                Find Your Next Opportunity
               </p>
-            </a>
-          </div>
+            </div>
+          </Link>
 
-          <nav className="hidden md:flex gap-6 text-sm font-medium">
-            <a href="/" className="hover:text-blue-600">
+          <nav className="hidden items-center gap-7 text-sm font-semibold md:flex">
+            <Link
+              href="/"
+              className="text-blue-600"
+            >
               Home
-            </a>
+            </Link>
 
-            <a href="#latest-jobs" className="hover:text-blue-600">
+            <Link
+              href="/jobs"
+              className="transition hover:text-blue-600"
+            >
               Latest Jobs
-            </a>
+            </Link>
 
-            <a href="#categories" className="hover:text-blue-600">
-              Government Jobs
-            </a>
+            <Link
+              href="/jobs?category=Government"
+              className="transition hover:text-blue-600"
+            >
+              Government
+            </Link>
 
-            <a href="#categories" className="hover:text-blue-600">
-              Private Jobs
-            </a>
+            <Link
+              href="/jobs?category=Private"
+              className="transition hover:text-blue-600"
+            >
+              Private
+            </Link>
+
+            <Link
+              href="/jobs"
+              className="transition hover:text-blue-600"
+            >
+              Categories
+            </Link>
           </nav>
 
-          <button className="md:hidden text-2xl">
-            ☰
-          </button>
+          <Link
+            href="/admin"
+            className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-blue-700"
+          >
+            Admin
+          </Link>
         </div>
       </header>
 
       {/* HERO */}
-      <section className="bg-blue-700 text-white">
-        <div className="max-w-7xl mx-auto px-4 py-14 text-center">
-          <h2 className="text-3xl md:text-5xl font-bold">
-            Find Your Dream Job
-          </h2>
+      <section className="relative overflow-hidden bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-700">
+        <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
 
-          <p className="mt-4 text-blue-100 text-lg">
-            Latest Government & Private Job Vacancies in India
-          </p>
+        <div className="absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-cyan-300/10 blur-3xl" />
 
-          <div className="max-w-3xl mx-auto mt-8 flex flex-col sm:flex-row gap-3">
-            <input
-              type="text"
-              placeholder="Search Railway, SSC, Police, Banking..."
-              className="flex-1 rounded-lg px-5 py-4 text-slate-900 outline-none"
-            />
+        <div className="relative mx-auto max-w-7xl px-5 py-20 md:py-28">
+          <div className="max-w-3xl">
+            <span className="inline-block rounded-full bg-white/15 px-4 py-2 text-sm font-semibold text-white">
+              🚀 India's Job Search Platform
+            </span>
+
+            <h2 className="mt-6 text-4xl font-black leading-tight text-white md:text-6xl">
+              India Ki Latest Jobs,
+              <span className="block text-yellow-300">
+                Ek Hi Jagah
+              </span>
+            </h2>
+
+            <p className="mt-5 max-w-2xl text-base leading-7 text-blue-100 md:text-lg">
+              Government aur private sector ki latest vacancies
+              search karein aur apni dream job ke liye apply karein.
+            </p>
+          </div>
+
+          {/* SEARCH */}
+          <div className="mt-10 rounded-2xl bg-white p-3 shadow-2xl md:flex md:items-center">
+            <div className="flex flex-1 items-center gap-3 px-3 py-3">
+              <span className="text-xl">🔍</span>
+
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    handleSearch();
+                  }
+                }}
+                placeholder="Search job, company, exam..."
+                className="w-full bg-transparent text-sm outline-none md:text-base"
+              />
+            </div>
+
+            <div className="hidden h-10 w-px bg-slate-200 md:block" />
+
+            <div className="flex flex-1 items-center gap-3 px-3 py-3">
+              <span className="text-xl">📍</span>
+
+              <input
+                type="text"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    handleSearch();
+                  }
+                }}
+                placeholder="Enter location"
+                className="w-full bg-transparent text-sm outline-none md:text-base"
+              />
+            </div>
 
             <button
               type="button"
-              className="bg-orange-500 hover:bg-orange-600 rounded-lg px-8 py-4 font-bold"
+              onClick={handleSearch}
+              className="w-full rounded-xl bg-blue-600 px-7 py-4 font-bold text-white transition hover:bg-blue-700 md:w-auto"
             >
               🔍 Search Jobs
             </button>
+          </div>
+
+          {/* POPULAR SEARCH */}
+          <div className="mt-5 flex flex-wrap items-center gap-3 text-sm text-blue-100">
+            <span className="font-semibold">
+              Popular:
+            </span>
+
+            {["Railway", "SSC", "Banking", "Police", "Teaching"].map(
+              (item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setSearch(item)}
+                  className="rounded-full bg-white/10 px-3 py-1 transition hover:bg-white/20"
+                >
+                  {item}
+                </button>
+              )
+            )}
           </div>
         </div>
       </section>
 
       {/* CATEGORIES */}
-      <section
-        id="categories"
-        className="max-w-7xl mx-auto px-4 py-10"
-      >
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl font-bold">
-            Job Categories
-          </h2>
+      <section className="mx-auto max-w-7xl px-5 py-14">
+        <div className="mb-8 flex items-end justify-between">
+          <div>
+            <p className="text-sm font-bold uppercase tracking-wider text-blue-600">
+              Explore
+            </p>
 
-          <a
-            href="#categories"
-            className="text-blue-600 text-sm font-medium"
+            <h2 className="mt-1 text-3xl font-black">
+              Find Jobs By Category
+            </h2>
+          </div>
+
+          <Link
+            href="/jobs"
+            className="hidden text-sm font-bold text-blue-600 md:block"
           >
-            View All
-          </a>
+            View All →
+          </Link>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {categories.map((category) => (
-            <a
-              key={category.name}
-              href="#latest-jobs"
-              className="bg-white border rounded-xl p-5 text-center hover:shadow-md hover:border-blue-300 transition"
+            <Link
+              key={category.title}
+              href={`/jobs?category=${encodeURIComponent(category.query)}`}
+              className={`${category.color} group rounded-2xl border border-white p-5 transition duration-300 hover:-translate-y-1 hover:shadow-lg`}
             >
               <div className="text-3xl">
                 {category.icon}
               </div>
 
-              <div className="mt-3 text-sm font-semibold">
-                {category.name}
-              </div>
-            </a>
+              <h3 className="mt-4 text-sm font-bold transition group-hover:text-blue-600">
+                {category.title}
+              </h3>
+
+              <p className="mt-1 text-xs text-slate-500">
+                Explore vacancies →
+              </p>
+            </Link>
           ))}
         </div>
       </section>
 
-    {/* JOB SEARCH + LATEST JOBS */}
-<JobSearch jobs={(latestJobs || []) as any[]} />
+      {/* LATEST JOBS */}
       <section
         id="latest-jobs"
-        className="max-w-7xl mx-auto px-4 pb-12"
+        className="scroll-mt-24 bg-white py-16"
       >
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h2 className="text-2xl font-bold">
-              🆕 Latest Jobs
-            </h2>
+        <div className="mx-auto max-w-7xl px-5">
+          <div className="mb-8 flex items-end justify-between">
+            <div>
+              <p className="text-sm font-bold uppercase tracking-wider text-blue-600">
+                Recently Added
+              </p>
 
-            <p className="text-slate-500 text-sm mt-1">
-              Recently added job vacancies
-            </p>
-          </div>
+              <h2 className="mt-1 text-3xl font-black">
+                Latest Job Vacancies
+              </h2>
 
-          <a
-            href="#latest-jobs"
-            className="text-blue-600 font-medium text-sm"
-          >
-            View All Jobs →
-          </a>
-        </div>
-
-        {/* SUPABASE ERROR */}
-        {error ? (
-          <div className="bg-red-50 border border-red-200 rounded-xl p-5 text-red-700">
-            <p className="font-semibold">
-              Jobs load nahi ho pa rahi hain.
-            </p>
-
-            <p className="text-sm mt-1">
-              Supabase connection ya database permissions
-              check karein.
-            </p>
-          </div>
-        ) : latestJobs && latestJobs.length > 0 ? (
-          /* JOB CARDS */
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {latestJobs.map((job) => (
-              <article
-                key={job.id}
-                className="bg-white border rounded-xl p-5 hover:shadow-lg transition"
-              >
-                <span className="inline-block bg-green-100 text-green-700 text-xs font-semibold px-3 py-1 rounded-full">
-                  NEW
-                </span>
-
-                <h3 className="text-lg font-bold mt-3">
-                  {job.title}
-                </h3>
-
-                <p className="text-blue-600 font-medium mt-2">
-                  {job.organization ||
-                    "Organization not specified"}
+              {(search || location) && (
+                <p className="mt-2 text-sm text-slate-500">
+                  Search results for{" "}
+                  <span className="font-semibold text-slate-700">
+                    {search || "all jobs"}
+                  </span>
+                  {location && (
+                    <>
+                      {" "}
+                      in{" "}
+                      <span className="font-semibold text-slate-700">
+                        {location}
+                      </span>
+                    </>
+                  )}
                 </p>
-
-                <div className="mt-4 space-y-2 text-sm text-slate-600">
-                  <p>
-                    🎓 Qualification:{" "}
-                    {job.qualification ||
-                      "Not specified"}
-                  </p>
-
-                  <p>
-                    📍 Location:{" "}
-                    {job.location || "All India"}
-                  </p>
-
-                  <p>
-                    📂 Category:{" "}
-                    {job.category || "Not specified"}
-                  </p>
-
-                  <p>
-                    📅 Last Date:{" "}
-                    {job.last_date
-                      ? new Date(
-                          job.last_date
-                        ).toLocaleDateString(
-                          "en-IN",
-                          {
-                            day: "2-digit",
-                            month: "short",
-                            year: "numeric",
-                          }
-                        )
-                      : "Not specified"}
-                  </p>
-                </div>
-
-                {/* IMPORTANT */}
-                <a
-                  href={`/jobs/${job.id}`}
-                  className="block w-full mt-5 bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-semibold text-center transition"
-                >
-                  View Details →
-                </a>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="bg-white border rounded-xl p-8 text-center text-slate-500">
-            <div className="text-4xl">
-              📭
+              )}
             </div>
 
-            <p className="mt-3 font-medium">
-              Abhi koi published job available nahi hai.
-            </p>
-
-            <p className="text-sm mt-1">
-              Admin panel se published job add karein.
-            </p>
+            <Link
+              href="/jobs"
+              className="text-sm font-bold text-blue-600"
+            >
+              View All →
+            </Link>
           </div>
-        )}
+
+          {/* LOADING */}
+          {loading ? (
+            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3, 4, 5, 6].map((item) => (
+                <div
+                  key={item}
+                  className="animate-pulse rounded-2xl border bg-white p-5"
+                >
+                  <div className="h-12 w-12 rounded-xl bg-slate-200" />
+
+                  <div className="mt-5 h-5 w-4/5 rounded bg-slate-200" />
+
+                  <div className="mt-3 h-4 w-1/2 rounded bg-slate-200" />
+
+                  <div className="mt-6 space-y-3">
+                    <div className="h-4 rounded bg-slate-100" />
+                    <div className="h-4 rounded bg-slate-100" />
+                    <div className="h-4 rounded bg-slate-100" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : filteredJobs.length === 0 ? (
+            <div className="rounded-2xl border bg-slate-50 p-10 text-center">
+              <div className="text-4xl">
+                🔎
+              </div>
+
+              <h3 className="mt-3 font-bold">
+                No jobs found
+              </h3>
+
+              <p className="mt-1 text-sm text-slate-500">
+                Try another keyword or location.
+              </p>
+
+              {(search || location) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setLocation("");
+                  }}
+                  className="mt-5 rounded-xl bg-blue-600 px-5 py-2 text-sm font-bold text-white hover:bg-blue-700"
+                >
+                  Clear Search
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {filteredJobs.map((job) => (
+                <Link
+                  key={job.id}
+                  href={`/jobs/${job.id}`}
+                  className="group rounded-2xl border bg-white p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-xl">
+                      💼
+                    </div>
+
+                    <span className="rounded-full bg-green-50 px-3 py-1 text-[11px] font-bold text-green-700">
+                      NEW
+                    </span>
+                  </div>
+
+                  <h3 className="mt-5 line-clamp-2 text-lg font-extrabold group-hover:text-blue-600">
+                    {job.title || "Job Vacancy"}
+                  </h3>
+
+                  <p className="mt-2 text-sm font-semibold text-slate-600">
+                    {job.organization || "Organization not specified"}
+                  </p>
+
+                  <div className="mt-5 space-y-2 text-sm text-slate-600">
+                    <div>
+                      🎓{" "}
+                      {job.qualification ||
+                        "Qualification not specified"}
+                    </div>
+
+                    <div>
+                      📍{" "}
+                      {job.location ||
+                        job.state ||
+                        "India"}
+                    </div>
+
+                    <div>
+                      💰{" "}
+                      {job.salary ||
+                        "Salary as per notification"}
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between border-t pt-4">
+                    <span className="text-xs font-semibold text-red-600">
+                      Last Date:{" "}
+                      {formatDate(job.last_date)}
+                    </span>
+
+                    <span className="text-sm font-bold text-blue-600">
+                      Details →
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
-      {/* CLOSING SOON */}
-      <section className="bg-orange-50 border-y">
-        <div className="max-w-7xl mx-auto px-4 py-10">
-          <h2 className="text-2xl font-bold">
-            🔥 Closing Soon
-          </h2>
+      {/* QUALIFICATION */}
+      <section className="mx-auto max-w-7xl px-5 py-16">
+        <div className="rounded-3xl bg-gradient-to-r from-indigo-600 to-blue-600 p-8 md:p-12">
+          <div className="max-w-2xl">
+            <p className="text-sm font-bold uppercase tracking-wider text-blue-200">
+              Search Smart
+            </p>
 
-          <p className="text-slate-600 mt-2">
-            Jobs whose application deadlines are approaching.
-          </p>
+            <h2 className="mt-2 text-3xl font-black text-white md:text-4xl">
+              Apni Qualification Ke Hisab Se Job Dhundo
+            </h2>
 
-          <div className="mt-6 grid md:grid-cols-3 gap-4">
-            <div className="bg-white border rounded-xl p-5">
-              <h3 className="font-bold">
-                Government Recruitment
-              </h3>
+            <p className="mt-3 text-blue-100">
+              10th se lekar Graduate aur Diploma tak —
+              apne qualification ke according vacancies dekhein.
+            </p>
+          </div>
 
-              <p className="text-sm text-slate-500 mt-2">
-                Check latest deadlines
-              </p>
-            </div>
-
-            <div className="bg-white border rounded-xl p-5">
-              <h3 className="font-bold">
-                Banking Recruitment
-              </h3>
-
-              <p className="text-sm text-slate-500 mt-2">
-                Check latest deadlines
-              </p>
-            </div>
-
-            <div className="bg-white border rounded-xl p-5">
-              <h3 className="font-bold">
-                Railway Recruitment
-              </h3>
-
-              <p className="text-sm text-slate-500 mt-2">
-                Check latest deadlines
-              </p>
-            </div>
+          <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
+            {qualifications.map((qualification) => (
+              <Link
+                key={qualification}
+                href={`/jobs?qualification=${encodeURIComponent(
+                  qualification
+                )}`}
+                className="rounded-xl bg-white/10 px-4 py-4 text-center text-sm font-bold text-white backdrop-blur transition hover:bg-white hover:text-blue-700"
+              >
+                {qualification}
+              </Link>
+            ))}
           </div>
         </div>
       </section>
 
       {/* STATES */}
-      <section className="max-w-7xl mx-auto px-4 py-12">
-        <h2 className="text-2xl font-bold">
-          📍 State-wise Jobs
-        </h2>
+      <section className="bg-slate-100 py-16">
+        <div className="mx-auto max-w-7xl px-5">
+          <div className="text-center">
+            <p className="text-sm font-bold uppercase tracking-wider text-blue-600">
+              Location Based
+            </p>
 
-        <div className="mt-6 flex flex-wrap gap-3">
-          {states.map((state) => (
-            <a
-              key={state}
-              href="#latest-jobs"
-              className="bg-white border rounded-lg px-4 py-3 text-sm font-medium hover:border-blue-400 hover:text-blue-600 transition"
-            >
-              {state}
-            </a>
-          ))}
+            <h2 className="mt-2 text-3xl font-black">
+              Jobs By State
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-500">
+              Apne state mein latest vacancies find karein.
+            </p>
+          </div>
+
+          <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
+            {states.map((state) => (
+              <Link
+                key={state}
+                href={`/jobs?state=${encodeURIComponent(state)}`}
+                className="rounded-xl border bg-white p-4 text-center text-sm font-semibold transition hover:border-blue-400 hover:text-blue-600 hover:shadow-md"
+              >
+                📍 {state}
+              </Link>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* DISCLAIMER */}
-      <section className="max-w-7xl mx-auto px-4 pb-10">
-        <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-5 text-sm text-yellow-900">
-          <strong>Important:</strong>{" "}
-          Apply karne se pehle official notification
-          aur official website par eligibility, dates,
-          fees aur application details zaroor verify karein.
+      {/* CTA */}
+      <section className="bg-white py-16">
+        <div className="mx-auto max-w-5xl px-5">
+          <div className="rounded-3xl border bg-blue-50 p-8 text-center md:p-12">
+            <div className="text-5xl">
+              🚀
+            </div>
+
+            <h2 className="mt-4 text-3xl font-black">
+              Apni Dream Job Aaj Hi Khojo
+            </h2>
+
+            <p className="mx-auto mt-3 max-w-xl text-slate-600">
+              JobKhojo par latest government aur private
+              vacancies check karein.
+            </p>
+
+            <Link
+              href="/jobs"
+              className="mt-6 inline-block rounded-xl bg-blue-600 px-7 py-3 font-bold text-white transition hover:bg-blue-700"
+            >
+              Explore All Jobs →
+            </Link>
+          </div>
         </div>
       </section>
 
       {/* FOOTER */}
-      <footer className="bg-slate-900 text-slate-300">
-        <div className="max-w-7xl mx-auto px-4 py-10">
-          <div className="grid md:grid-cols-3 gap-8">
-            <div>
-              <h2 className="text-xl font-bold text-white">
-                JobKhojo
-              </h2>
+      <footer className="bg-slate-950 text-slate-300">
+        <div className="mx-auto grid max-w-7xl gap-10 px-5 py-12 md:grid-cols-4">
+          <div>
+            <h2 className="text-2xl font-black text-white">
+              JobKhojo
+            </h2>
 
-              <p className="mt-3 text-sm">
-                Government and private job vacancies
-                in India.
-              </p>
+            <p className="mt-3 text-sm leading-6 text-slate-400">
+              India's latest Government & Private Jobs
+              ek hi platform par.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="font-bold text-white">
+              Jobs
+            </h3>
+
+            <div className="mt-4 space-y-2 text-sm">
+              <Link
+                href="/jobs"
+                className="block hover:text-white"
+              >
+                Latest Jobs
+              </Link>
+
+              <Link
+                href="/jobs?category=Government"
+                className="block hover:text-white"
+              >
+                Government Jobs
+              </Link>
+
+              <Link
+                href="/jobs?category=Private"
+                className="block hover:text-white"
+              >
+                Private Jobs
+              </Link>
             </div>
+          </div>
 
-            <div>
-              <h3 className="font-semibold text-white">
-                Important Links
-              </h3>
+          <div>
+            <h3 className="font-bold text-white">
+              Popular
+            </h3>
 
-              <div className="mt-3 space-y-2 text-sm">
-                <a
-                  href="#latest-jobs"
-                  className="block hover:text-white"
-                >
-                  Latest Jobs
-                </a>
+            <div className="mt-4 space-y-2 text-sm text-slate-400">
+              <Link
+                href="/jobs?category=Railway"
+                className="block hover:text-white"
+              >
+                Railway Jobs
+              </Link>
 
-                <a
-                  href="#categories"
-                  className="block hover:text-white"
-                >
-                  Government Jobs
-                </a>
+              <Link
+                href="/jobs?category=Banking"
+                className="block hover:text-white"
+              >
+                Banking Jobs
+              </Link>
 
-                <a
-                  href="#categories"
-                  className="block hover:text-white"
-                >
-                  Private Jobs
-                </a>
-              </div>
+              <Link
+                href="/jobs?category=Police"
+                className="block hover:text-white"
+              >
+                Police Jobs
+              </Link>
+
+              <Link
+                href="/jobs?category=Teaching"
+                className="block hover:text-white"
+              >
+                Teaching Jobs
+              </Link>
             </div>
+          </div>
 
-            <div>
-              <h3 className="font-semibold text-white">
+          <div>
+            <h3 className="font-bold text-white">
+              JobKhojo
+            </h3>
+
+            <div className="mt-4 space-y-2 text-sm text-slate-400">
+              <Link
+                href="/about"
+                className="block hover:text-white"
+              >
+                About Us
+              </Link>
+
+              <Link
+                href="/contact"
+                className="block hover:text-white"
+              >
+                Contact
+              </Link>
+
+              <Link
+                href="/privacy"
+                className="block hover:text-white"
+              >
+                Privacy Policy
+              </Link>
+
+              <Link
+                href="/disclaimer"
+                className="block hover:text-white"
+              >
                 Disclaimer
-              </h3>
-
-              <p className="mt-3 text-sm">
-                Always verify recruitment information
-                from the official source before applying.
-              </p>
+              </Link>
             </div>
           </div>
+        </div>
 
-          <div className="border-t border-slate-700 mt-8 pt-5 text-sm text-center">
-            © 2026 JobKhojo. All Rights Reserved.
-          </div>
+        <div className="border-t border-slate-800 py-5 text-center text-xs text-slate-500">
+          © {new Date().getFullYear()} JobKhojo. All Rights Reserved.
         </div>
       </footer>
     </main>
