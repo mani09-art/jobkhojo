@@ -28,18 +28,9 @@ type Job = {
   image_url: string | null;
 };
 
-function getSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
-  if (!url || !key) {
-    throw new Error("Supabase environment variables missing.");
-  }
-
-  return createClient(url, key);
-}
+// ======================================
+// FETCH HTML
+// ======================================
 
 async function fetchHtml(url: string) {
   const response = await fetch(url, {
@@ -52,11 +43,17 @@ async function fetchHtml(url: string) {
   });
 
   if (!response.ok) {
-    throw new Error(`${response.status} ${response.statusText} - ${url}`);
+    throw new Error(
+      `${response.status} ${response.statusText} - ${url}`
+    );
   }
 
   return response.text();
 }
+
+// ======================================
+// HELPERS
+// ======================================
 
 function cleanText(value?: string | null) {
   if (!value) return null;
@@ -93,7 +90,10 @@ function parseDate(text: string | null) {
 
   const [, d, m, y] = match;
 
-  return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+  const day = d.padStart(2, "0");
+  const month = m.padStart(2, "0");
+
+  return `${y}-${month}-${day}`;
 }
 
 function findDateAfterLabel(
@@ -154,7 +154,11 @@ function detectQualification(text: string) {
   ];
 
   for (const item of qualifications) {
-    if (text.toLowerCase().includes(item.toLowerCase())) {
+    if (
+      text
+        .toLowerCase()
+        .includes(item.toLowerCase())
+    ) {
       return item;
     }
   }
@@ -186,7 +190,11 @@ function detectState(text: string) {
   ];
 
   for (const state of states) {
-    if (text.toLowerCase().includes(state.toLowerCase())) {
+    if (
+      text
+        .toLowerCase()
+        .includes(state.toLowerCase())
+    ) {
       return state;
     }
   }
@@ -215,7 +223,9 @@ function detectCategory(title: string) {
     return "Railway Jobs";
   }
 
-  if (t.includes("police")) return "Police Jobs";
+  if (t.includes("police")) {
+    return "Police Jobs";
+  }
 
   if (
     t.includes("teacher") ||
@@ -225,9 +235,17 @@ function detectCategory(title: string) {
     return "Teaching Jobs";
   }
 
-  if (t.includes("upsc")) return "UPSC Jobs";
-  if (t.includes("ssc")) return "SSC Jobs";
-  if (t.includes("apprentice")) return "Apprentice Jobs";
+  if (t.includes("upsc")) {
+    return "UPSC Jobs";
+  }
+
+  if (t.includes("ssc")) {
+    return "SSC Jobs";
+  }
+
+  if (t.includes("apprentice")) {
+    return "Apprentice Jobs";
+  }
 
   return "Government Jobs";
 }
@@ -254,7 +272,11 @@ function detectOrganization(title: string) {
   ];
 
   for (const org of known) {
-    if (title.toLowerCase().includes(org.toLowerCase())) {
+    if (
+      title
+        .toLowerCase()
+        .includes(org.toLowerCase())
+    ) {
       return org;
     }
   }
@@ -262,8 +284,13 @@ function detectOrganization(title: string) {
   return null;
 }
 
+// ======================================
+// GET LATEST JOB LINKS
+// ======================================
+
 async function getLatestJobLinks() {
   const html = await fetchHtml(SOURCE_URL);
+
   const $ = cheerio.load(html);
 
   const links = new Set<string>();
@@ -274,11 +301,22 @@ async function getLatestJobLinks() {
 
     if (!href || !text) return;
 
-    const fullUrl = absoluteUrl(href, SOURCE_URL);
+    const fullUrl = absoluteUrl(
+      href,
+      SOURCE_URL
+    );
 
     if (!fullUrl) return;
-    if (!fullUrl.includes("yojnaportal.com")) return;
-    if (fullUrl === SOURCE_URL) return;
+
+    if (
+      !fullUrl.includes("yojnaportal.com")
+    ) {
+      return;
+    }
+
+    if (fullUrl === SOURCE_URL) {
+      return;
+    }
 
     const lower = fullUrl.toLowerCase();
 
@@ -298,11 +336,16 @@ async function getLatestJobLinks() {
       "/privacy",
     ];
 
-    if (ignored.some((item) => lower.includes(item))) {
+    if (
+      ignored.some((item) =>
+        lower.includes(item)
+      )
+    ) {
       return;
     }
 
-    const textLower = text.toLowerCase();
+    const textLower =
+      text.toLowerCase();
 
     const looksLikeJob =
       textLower.includes("vacancy") ||
@@ -314,164 +357,404 @@ async function getLatestJobLinks() {
 
     if (!looksLikeJob) return;
 
-    links.add(fullUrl.split("#")[0]);
+    links.add(
+      fullUrl.split("#")[0]
+    );
   });
 
-  return [...links].slice(0, MAX_JOBS);
+  return [...links].slice(
+    0,
+    MAX_JOBS
+  );
 }
+
+// ======================================
+// PARSE JOB PAGE
+// ======================================
 
 async function parseJobPage(
   url: string
 ): Promise<Job | null> {
   try {
-    const html = await fetchHtml(url);
+    const html =
+      await fetchHtml(url);
+
     const $ = cheerio.load(html);
 
-    $("script, style, noscript").remove();
+    $(
+      "script, style, noscript"
+    ).remove();
 
     const title =
-      cleanText($("h1").first().text()) ||
-      cleanText($("title").first().text());
+      cleanText(
+        $("h1").first().text()
+      ) ||
+      cleanText(
+        $("title").first().text()
+      );
 
-    if (!title) return null;
+    if (!title) {
+      return null;
+    }
 
-    const body = cleanText($("body").text()) || "";
+    const body =
+      cleanText(
+        $("body").text()
+      ) || "";
 
-    const startDate = findDateAfterLabel(body, [
-      "Application Start",
-      "Application Begin",
-      "Apply Start",
-      "Start Date",
-      "Form Start",
-    ]);
+    const startDate =
+      findDateAfterLabel(body, [
+        "Application Start",
+        "Application Begin",
+        "Apply Start",
+        "Start Date",
+        "Form Start",
+      ]);
 
-    const lastDate = findDateAfterLabel(body, [
-      "Last Date",
-      "Application Last Date",
-      "Apply Last Date",
-      "Closing Date",
-      "Form Last Date",
-    ]);
+    const lastDate =
+      findDateAfterLabel(body, [
+        "Last Date",
+        "Application Last Date",
+        "Apply Last Date",
+        "Closing Date",
+        "Form Last Date",
+      ]);
 
-    const qualification = detectQualification(body);
-    const vacancyCount = extractVacancyCount(body);
+    const qualification =
+      detectQualification(body);
 
-    let applyUrl: string | null = null;
+    const vacancyCount =
+      extractVacancyCount(body);
 
-    $("a[href]").each((_, element) => {
-      if (applyUrl) return;
+    // Apply URL
+    let applyUrl: string | null =
+      null;
 
-      const anchorText = cleanText($(element).text()) || "";
-      const lowerText = anchorText.toLowerCase();
+    $("a[href]").each(
+      (_, element) => {
+        if (applyUrl) return;
 
-      if (
-        lowerText.includes("apply online") ||
-        lowerText.includes("online apply") ||
-        lowerText.includes("application form") ||
-        lowerText === "apply"
-      ) {
-        applyUrl = absoluteUrl($(element).attr("href"), url);
+        const anchorText =
+          cleanText(
+            $(element).text()
+          ) || "";
+
+        const lowerText =
+          anchorText.toLowerCase();
+
+        if (
+          lowerText.includes(
+            "apply online"
+          ) ||
+          lowerText.includes(
+            "online apply"
+          ) ||
+          lowerText.includes(
+            "application form"
+          ) ||
+          lowerText === "apply"
+        ) {
+          applyUrl = absoluteUrl(
+            $(element).attr("href"),
+            url
+          );
+        }
       }
-    });
+    );
 
-    let imageUrl: string | null = null;
+    // Image
+    let imageUrl: string | null =
+      null;
 
-    $("img").each((_, element) => {
-      if (imageUrl) return;
+    $("img").each(
+      (_, element) => {
+        if (imageUrl) return;
 
-      const src =
-        $(element).attr("data-src") ||
-        $(element).attr("data-lazy-src") ||
-        $(element).attr("src");
+        const src =
+          $(element).attr(
+            "data-src"
+          ) ||
+          $(element).attr(
+            "data-lazy-src"
+          ) ||
+          $(element).attr("src");
 
-      if (!src) return;
+        if (!src) return;
 
-      const full = absoluteUrl(src, url);
+        const full = absoluteUrl(
+          src,
+          url
+        );
 
-      if (!full) return;
+        if (!full) return;
 
-      const lower = full.toLowerCase();
+        const lower =
+          full.toLowerCase();
 
-      if (
-        lower.includes("logo") ||
-        lower.includes("icon") ||
-        lower.includes("avatar") ||
-        lower.includes("emoji")
-      ) {
-        return;
+        if (
+          lower.includes("logo") ||
+          lower.includes("icon") ||
+          lower.includes(
+            "avatar"
+          ) ||
+          lower.includes("emoji")
+        ) {
+          return;
+        }
+
+        imageUrl = full;
       }
-
-      imageUrl = full;
-    });
+    );
 
     const description =
-      cleanText($("article").first().text()) ||
-      cleanText($("main").first().text()) ||
+      cleanText(
+        $("article")
+          .first()
+          .text()
+      ) ||
+      cleanText(
+        $("main")
+          .first()
+          .text()
+      ) ||
       body.slice(0, 1500);
-
-    const state = detectState(body);
 
     return {
       title,
-      organization: detectOrganization(title),
+      organization:
+        detectOrganization(title),
+
       qualification,
-      location: state,
-      category: detectCategory(title),
-      state,
+
+      location:
+        detectState(body),
+
+      category:
+        detectCategory(title),
+
+      state:
+        detectState(body),
+
       salary: null,
-      vacancy_count: vacancyCount,
-      start_date: startDate,
-      last_date: lastDate,
+
+      vacancy_count:
+        vacancyCount,
+
+      start_date:
+        startDate,
+
+      last_date:
+        lastDate,
+
       official_url: url,
-      apply_url: applyUrl,
-      description: description?.slice(0, 2000) || null,
-      source: SOURCE_NAME,
+
+      apply_url:
+        applyUrl,
+
+      description:
+        description?.slice(
+          0,
+          2000
+        ) || null,
+
+      source:
+        SOURCE_NAME,
+
+      // Automatic jobs admin review ke liye
       status: "pending",
-      image_url: imageUrl,
+
+      image_url:
+        imageUrl,
     };
-  } catch {
+  } catch (error) {
+    console.error(
+      `Parse failed: ${url}`,
+      error
+    );
+
     return null;
   }
 }
 
-export async function GET() {
+// ======================================
+// API ROUTE
+// ======================================
+
+export async function GET(
+  request: Request
+) {
   try {
-    const supabase = getSupabase();
-    const links = await getLatestJobLinks();
+    // -----------------------------
+    // SECURITY CHECK
+    // -----------------------------
+
+    const cronSecret =
+      process.env.CRON_SECRET;
+
+    const authHeader =
+      request.headers.get(
+        "authorization"
+      );
+
+    if (!cronSecret) {
+      console.error(
+        "CRON_SECRET missing"
+      );
+
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Server configuration error",
+        },
+        {
+          status: 500,
+        }
+      );
+    }
+
+    if (
+      authHeader !==
+      `Bearer ${cronSecret}`
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Unauthorized",
+        },
+        {
+          status: 401,
+        }
+      );
+    }
+
+    // -----------------------------
+    // SUPABASE CHECK
+    // -----------------------------
+
+    const supabaseUrl =
+      process.env
+        .NEXT_PUBLIC_SUPABASE_URL;
+
+    const supabaseKey =
+      process.env
+        .NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+      process.env
+        .NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+    if (
+      !supabaseUrl ||
+      !supabaseKey
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Supabase environment variables missing",
+        },
+        {
+          status: 500,
+        }
+      );
+    }
+
+    // Client GET ke andar bana rahe hain,
+    // taaki build time par env missing
+    // hone se route crash na ho.
+    const supabase =
+      createClient(
+        supabaseUrl,
+        supabaseKey
+      );
+
+    // -----------------------------
+    // GET LINKS
+    // -----------------------------
+
+    const links =
+      await getLatestJobLinks();
 
     let saved = 0;
     let duplicate = 0;
     let failed = 0;
 
+    // -----------------------------
+    // PROCESS JOBS
+    // -----------------------------
+
     for (const link of links) {
-      const { data } = await supabase
-        .from("jobs")
-        .select("id")
-        .eq("official_url", link)
-        .limit(1);
-
-      if (data && data.length > 0) {
-        duplicate++;
-        continue;
-      }
-
-      const job = await parseJobPage(link);
+      const job =
+        await parseJobPage(link);
 
       if (!job) {
         failed++;
         continue;
       }
 
-      const { error } = await supabase
+      // Duplicate check
+      const {
+        data: existing,
+        error:
+          duplicateError,
+      } = await supabase
         .from("jobs")
-        .insert(job);
+        .select("id")
+        .eq(
+          "official_url",
+          job.official_url
+        )
+        .limit(1);
 
-      if (error) {
+      if (duplicateError) {
+        console.error(
+          "Duplicate check error:",
+          duplicateError.message
+        );
+
         failed++;
-      } else {
-        saved++;
+        continue;
       }
+
+      if (
+        existing &&
+        existing.length > 0
+      ) {
+        duplicate++;
+        continue;
+      }
+
+      // Save job
+      const { error: saveError } =
+        await supabase
+          .from("jobs")
+          .insert(job);
+
+      if (saveError) {
+        console.error(
+          `Save failed: ${job.title}`,
+          saveError.message
+        );
+
+        failed++;
+        continue;
+      }
+
+      saved++;
+
+      // Source ko unnecessary
+      // fast requests se bachane ke liye
+      await new Promise(
+        (resolve) =>
+          setTimeout(
+            resolve,
+            500
+          )
+      );
     }
+
+    // -----------------------------
+    // SUCCESS RESPONSE
+    // -----------------------------
 
     return NextResponse.json({
       success: true,
@@ -482,6 +765,11 @@ export async function GET() {
       failed,
     });
   } catch (error) {
+    console.error(
+      "SYNC ERROR:",
+      error
+    );
+
     return NextResponse.json(
       {
         success: false,
@@ -490,7 +778,9 @@ export async function GET() {
             ? error.message
             : "Unknown sync error",
       },
-      { status: 500 }
+      {
+        status: 500,
+      }
     );
   }
 }
